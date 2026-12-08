@@ -6,46 +6,150 @@ on:
   pull_request:
     branches: ["main", "master"]
 
+# A newer push to the same PR/branch cancels the run in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24
+  HUSKY: 0
+
 jobs:
-  build-and-test:
+  # Decides whether the E2E suite is relevant to this change and which
+  # Playwright version is locked, so the E2E job can use the matching image.
+  changes:
+    name: Detect changes
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        node-version: [20]
+    outputs:
+      e2e: ${{ steps.filter.outputs.e2e }}
+      playwright: ${{ steps.playwright.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          fetch-depth: 0
+
+      - name: Did anything the E2E suite exercises change?
+        id: filter
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "No usable base commit: running E2E."
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Unit-test files live under src/ but never reach the built app.
+          relevant=$(git diff --name-only "$BASE" HEAD \
+            | grep -vE '\.test\.(ts|tsx)$|^src/test/' \
+            | grep -E '^(src/|public/|tests/e2e/|index\.html$|package(-lock)?\.json$|playwright\.config\.ts$|vite\.config\.ts$|tsconfig[^/]*\.json$|\.github/workflows/ci\.yml$)' \
+            || true)
+          if [ -n "$relevant" ]; then
+            echo "E2E-relevant changes:"; echo "$relevant"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No E2E-relevant changes: skipping E2E."
+            echo "e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Locked Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: npm ci
+      - run: npm run lint
 
-      - name: Install dependencies
-        run: npm ci
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Unit and integration tests with coverage
-        run: npm run test:coverage
-
-      - name: Build
-        run: npm run build -- --base=/${{ github.event.repository.name }}/
-
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps
-
-      - name: E2E tests (Playwright)
-        run: npm run test:e2e
-
+  unit:
+    name: Unit and integration tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
       - name: Upload coverage artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage
           path: coverage
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build -- --base=/${{ github.event.repository.name }}/
+
+  # Runs inside the official Playwright image (browsers and system
+  # dependencies preinstalled), so nothing is downloaded with apt.
+  # It builds on its own: `test:e2e` serves a root-based build with
+  # `vite preview`, unlike the GitHub Pages build of the `build` job.
+  e2e:
+    name: E2E tests (Playwright)
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.changes.outputs.playwright }}-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run test:e2e
+
+  # Single required status check: passes when every job above succeeded
+  # (a skipped E2E counts as passed).
+  build-and-test:
+    name: build-and-test
+    if: always()
+    needs: [changes, lint, typecheck, unit, build, e2e]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'to_entries[] | select(.value.result != "success" and .value.result != "skipped")' > /dev/null; then
+            echo "At least one job failed or was cancelled."
+            exit 1
+          fi
