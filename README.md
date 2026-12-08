@@ -1,7 +1,7 @@
 # React + TypeScript + Vite — CI/CD, Tests, and Best Practices
 
 Production-ready setup with tests, commit conventions, and automated CI/CD to GitHub Pages.
-[![CI](https://github.com/casaislabs/React-CI-CD/actions/workflows/ci.yml/badge.svg)](https://github.com/casaislabs/React-CI-CD/actions/workflows/ci.yml) [![Deploy](https://github.com/casaislabs/React-CI-CD/actions/workflows/deploy.yml/badge.svg)](https://github.com/casaislabs/React-CI-CD/actions/workflows/deploy.yml) [![Live Demo](https://img.shields.io/badge/demo-online-brightgreen)](https://casaislabs.github.io/React-CI-CD/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/casaisdev/React-CI-CD/actions/workflows/ci.yml/badge.svg)](https://github.com/casaisdev/React-CI-CD/actions/workflows/ci.yml) [![Deploy](https://github.com/casaisdev/React-CI-CD/actions/workflows/deploy.yml/badge.svg)](https://github.com/casaisdev/React-CI-CD/actions/workflows/deploy.yml) [![Live Demo](https://img.shields.io/badge/demo-online-brightgreen)](https://casaisdev.github.io/React-CI-CD/) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Table of Contents
 
@@ -48,10 +48,10 @@ A professional Vite + React + TypeScript setup with unit/integration tests, E2E 
 
 ## Quick Links
 
-- Actions: [Actions](https://github.com/casaislabs/React-CI-CD/actions)
+- Actions: [Actions](https://github.com/casaisdev/React-CI-CD/actions)
 - CI workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml)
 - Deploy workflow: [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
-- Live Demo: [https://casaislabs.github.io/React-CI-CD/](https://casaislabs.github.io/React-CI-CD/)
+- Live Demo: [https://casaisdev.github.io/React-CI-CD/](https://casaisdev.github.io/React-CI-CD/)
 
 ## Quick Demo
 
@@ -65,7 +65,7 @@ A professional Vite + React + TypeScript setup with unit/integration tests, E2E 
 - Open a PR with a Conventional Commit title (e.g., `docs: refine README header with badges and tagline`).
 - In Actions, ensure required checks are green: `commitlint`, `build-and-test (20)`, `validate-title`.
 - Merge using “Squash and merge”; deployment runs automatically.
-- Visit the site: [https://casaislabs.github.io/React-CI-CD/](https://casaislabs.github.io/React-CI-CD/)
+- Visit the site: [https://casaisdev.github.io/React-CI-CD/](https://casaisdev.github.io/React-CI-CD/)
 
 ## Getting Started
 
